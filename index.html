@@ -185,6 +185,14 @@ details.card .field{margin-top:14px}
 .mbtns{display:flex; gap:8px; margin-top:12px}
 .mbtns .reset{margin-top:0}
 .note2{margin-top:10px; font-size:14px; color:var(--muted)}
+.prep{margin-top:12px; padding:14px; border-radius:12px; background:var(--soft); border:1.5px solid var(--accent)}
+.prep .pt{font-weight:600; margin-bottom:10px}
+.prep ol{margin:0; padding:0 22px 0 0}
+.prep li{margin-bottom:8px; font-size:16px}
+.prep li b{font:600 20px var(--f-num); color:var(--accent)}
+.prep .pw{margin-top:8px; padding:10px 12px; border-radius:10px; font-size:14px; color:var(--warn); background:var(--warn-bg)}
+.prepcard{padding:0; border:0; background:transparent}
+.prepcard .prep{margin-top:0}
 .thead,.trow{display:grid; grid-template-columns:44px 1fr 1.2fr 46px; gap:8px; align-items:center}
 .thead{font-size:13px; color:var(--muted); text-align:center; margin-bottom:6px}
 .trow{margin-bottom:8px}
@@ -346,6 +354,8 @@ details.card .field{margin-top:14px}
       <p class="how">מוסיפים לאט ובערבוב. אחרי 80% ממתינים 15 דקות, מודדים pH ומשלימים בהדרגה.</p>
     </section>
 
+    <section class="card prepcard" id="prepCard" aria-live="polite" aria-label="הכנת התמיסה" hidden></section>
+
     <section class="card">
       <h2>העקומה מהניסוי</h2>
       <p class="hint">pH של 100 מ״ל תמלחת לפי מספר הטיפות מתמיסת 0.5%.</p>
@@ -394,7 +404,7 @@ details.card .field{margin-top:14px}
     <section class="card">
       <h2>מה יש במכונה עכשיו</h2>
       <div class="mrow2">
-        <div><label for="mV0" id="mV0l">ליטר (הערכה)</label><input type="text" inputmode="decimal" id="mV0" placeholder="2300"></div>
+        <div><label for="mV0" id="mV0l">ליטר (הערכה)</label><input type="text" inputmode="decimal" id="mV0"></div>
         <div><label for="mB0">בומה שמדדתי</label><input type="text" inputmode="decimal" id="mB0" placeholder="34.5"></div>
       </div>
       <div class="mrow2">
@@ -773,7 +783,28 @@ function plan(o){
     lo:toL(Math.max(0,dropsAt(8)-d0)), hi:toL(Math.max(0,MAX_D-d0)), cups:L/0.5};
 }
 /*PURE-END*/
-window.CBph={plan:plan};
+/* הכנת סודה קאוסטית בריכוז pct% מסודה 50%: יחס קבוע של חלקים, בלי שינוי בחישוב ה-pH */
+function mlStr(ml){
+  ml=Math.round(ml);
+  var s=String(ml).replace(/\B(?=(\d{3})+(?!\d))/g,',');
+  var L=String(parseFloat((ml/1000).toFixed(2)));
+  if(ml>=10000) return '<b>'+L+'</b> ליטר';
+  if(ml>=1000) return '<b>'+s+'</b> מ״ל ('+L+' ליטר)';
+  return '<b>'+s+'</b> מ״ל';
+}
+function prepHtml(L,pct){
+  if(!(L>0)) return '';
+  if(pct>=50) return '<div class="prep"><div class="pw" style="margin-top:0"><b>אל תוסיפו סודה 50% ישירות.</b> מדללים ל-5% (כפתור 5%) ורק אז מוסיפים.</div></div>';
+  var parts=50/pct;
+  var stock=Math.max(5,Math.round(L*1000/parts/5)*5);
+  var water=stock*(parts-1), total=stock*parts;
+  return '<div class="prep"><div class="pt">הכנת סודה '+pct+'% מסודה 50% (1 חלק סודה + '+(parts-1)+' חלקי מים)</div><ol>'
+    +'<li>מודדים '+mlStr(water)+' מים לכלי פלסטיק נקי. קודם המים.</li>'
+    +'<li>מוסיפים לאט, תוך ערבוב, '+mlStr(stock)+' סודה 50%.</li>'
+    +'<li>יוצאים '+mlStr(total)+' סודה '+pct+'%. ממתינים שהתמיסה תתקרר ורק אז מוסיפים למכונה.</li></ol>'
+    +'<div class="pw">לובשים כפפות ומשקפי מגן. אף פעם לא מוסיפים מים לסודה מרוכזת: היא מתחממת חזק ומתיזה.</div></div>';
+}
+window.CBph={plan:plan,prepHtml:prepHtml};
 
 (function(){
   const $=id=>document.getElementById(id);
@@ -852,11 +883,12 @@ window.CBph={plan:plan};
       $('resNum').textContent='—'; $('resUnit').textContent='';
       ['rFirst','rCups','rRange','rDrops'].forEach(function(id){ $(id).textContent='—'; });
       warn.textContent='צריך כמות תמלחת, pH התחלתי וטיפות למ״ל (בכיול הקשית).'; warn.hidden=false;
-      last=null; drawChart(null); return;
+      $('prepCard').hidden=true; last=null; drawChart(null); return;
     }
     const p=plan({cubeL:cube,start:start,target:target,stock:S.stock,dpm:dpm});
     last=p;
     const t=fmt(p.litres);
+    $('prepCard').innerHTML=p.need>0?prepHtml(p.litres,S.stock):''; $('prepCard').hidden=!(p.need>0);
     $('resNum').textContent=t.n; $('resUnit').textContent=t.u;
     if(p.need<=0){
       ['rFirst','rCups','rRange','rDrops'].forEach(function(id){ $(id).textContent='—'; });
@@ -1057,7 +1089,7 @@ function calc(){
   if(V0>0&&(!isFinite(b0)||b0<=0||b0>=60)){res.innerHTML='<div class="msg">כתבו את הבומה שמדדתם במכונה.</div>';return;}
   var srcs=validSources();
   var sol=solveTop({V0:V0,b0:b0,Vt:m.V,T:m.T,tol:m.tol,range:m.range,sources:srcs});
-  var html='<div class="batch"><ol>',finalV=V0,n=0,warn='';
+  var html='<div class="batch"><ol>',finalV=V0,n=0,warn='',prep='';
   if(sol.over){
     res.innerHTML='<div class="msg bad">יש במכונה כבר '+Math.round(V0)+' ליטר, יותר מהיעד ('+Math.round(m.V)+' ± '+Math.round(m.range)+'). אין מה להוסיף. אם צריך לתקן בומה או pH, אפשר להוציא קצת לפני.</div>';
     return;
@@ -1094,6 +1126,7 @@ function calc(){
       html+='<li>ה-pH ('+phUse+') כבר ביעד ('+m.ph+') או מעליו. אין צורך בסודה.</li>';
     }else{
       var t=fmtL(p.litres),f1=fmtL(p.first);
+      prep=window.CBph.prepHtml(p.litres,5);
       var pLo=window.CBph.plan({cubeL:Math.max(0,finalV-m.range),start:phUse,target:m.ph,stock:5,dpm:dpm}).litres;
       var pHi=window.CBph.plan({cubeL:finalV+m.range,start:phUse,target:m.ph,stock:5,dpm:dpm}).litres;
       html+='<li>הוסיפו <b>'+t.n+'</b> '+t.u+' סודה קאוסטית 5% (ל-'+Math.round(finalV)+' ליטר, מ-pH '+phUse+' ל-'+m.ph+'). קודם 80%: <b>'+f1.n+'</b> '+f1.u+', בערבוב איטי. חכו 15 דקות ומדדו pH ואז השלימו בהדרגה.</li>';
@@ -1103,7 +1136,7 @@ function calc(){
     }
   }
   n++;html+='<li>מדידה סופית של בומה ו-pH. אם צריך, תיקון קטן ושוב מדידה.</li>';
-  html+='</ol>'+warn+'</div>';
+  html+='</ol>'+warn+prep+'</div>';
   var left=srcs.map(function(s){
     var used=0;if(sol.pours)sol.pours.forEach(function(p){if(p.id===s.id)used=p.amt;});
     return {label:s.label,b:s.b,l:s.l-used};
@@ -1112,9 +1145,12 @@ function calc(){
   res.innerHTML=html;
 }
 
-function renderAll(){renderChips();renderSettings();calc();}
+/* כמות הנוזל במכונה מוזנת מראש לפי נפח היעד של המכונה שנבחרה */
+var v0Dirty=false;
+function renderAll(){v0Dirty=false;$('mV0').value=Math.round(cur().V);renderChips();renderSettings();calc();}
 
 ['mV0','mB0','mP0','mP1'].forEach(function(id){$(id).addEventListener('input',calc);});
+$('mV0').addEventListener('input',function(){v0Dirty=true;});
 $('mAddRow').addEventListener('click',function(){
   if(M.rows.length>=12)return;
   M.rows.push({b:'',l:''});renderRows();calc();
@@ -1125,6 +1161,10 @@ $('mAddRow').addEventListener('click',function(){
     var v=num($(p[0]).value);
     if(isFinite(v)&&v>0){cur()[p[1]]=v;save();$('mGoal').textContent=cur().name+': '+Math.round(cur().V)+' ליטר, בומה '+fb(cur().T)+'°, pH '+cur().ph;calc();}
   });
+});
+$('msV').addEventListener('input',function(){
+  var v=num($('msV').value);
+  if(!v0Dirty&&isFinite(v)&&v>0){$('mV0').value=Math.round(cur().V);calc();}
 });
 $('msName').addEventListener('input',function(){
   var v=$('msName').value.trim();
