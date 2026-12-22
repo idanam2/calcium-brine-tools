@@ -956,8 +956,8 @@ function combos(n,k){
 function solveTop(P){
   var T=P.T,tol=P.tol,sgT=sg(T),V0=P.V0,sg0=V0>0?sg(P.b0):sgT;
   var Vlo=Math.max(V0,P.Vt-P.range),Vhi=P.Vt+P.range;
-  if(Vlo>Vhi+1e-9)return {over:true};
   if(V0>0&&Math.abs(P.b0-T)<=tol&&V0>=P.Vt-P.range)return {none:true,V:V0,b:P.b0};
+  if(Vlo>Vhi+1e-9)return {over:true};
   var Vs=[],off;
   for(off=0;off<=P.range+5;off+=5){
     [P.Vt-off,P.Vt+off].forEach(function(v){
@@ -1086,16 +1086,20 @@ function calc(){
   var m=cur(),res=$('mResult');
   var V0=num($('mV0').value),b0=num($('mB0').value),ph0=num($('mP0').value),ph1=num($('mP1').value);
   if(!isFinite(V0)||V0<0){res.innerHTML='<div class="msg">כתבו כמה ליטר יש במכונה עכשיו (הערכה).</div>';return;}
-  if(V0>0&&(!isFinite(b0)||b0<=0||b0>=60)){res.innerHTML='<div class="msg">כתבו את הבומה שמדדתם במכונה.</div>';return;}
+  /* בומה ריק = הבומה תקין: מדלגים על תוספת תמלחת ומים וחוזרים ישר לסודה */
+  var skipB=String($('mB0').value).trim()==='';
+  if(V0>0&&!skipB&&(!isFinite(b0)||b0<=0||b0>=60)){res.innerHTML='<div class="msg">הבומה שכתבתם לא תקין. אם הבומה תקין, אפשר להשאיר את התיבה ריקה.</div>';return;}
   var srcs=validSources();
-  var sol=solveTop({V0:V0,b0:b0,Vt:m.V,T:m.T,tol:m.tol,range:m.range,sources:srcs});
+  var sol=(skipB&&V0>0)?{skipped:true,V:V0}:solveTop({V0:V0,b0:b0,Vt:m.V,T:m.T,tol:m.tol,range:m.range,sources:srcs});
   var html='<div class="batch"><ol>',finalV=V0,n=0,warn='',prep='';
   if(sol.over){
     res.innerHTML='<div class="msg bad">יש במכונה כבר '+Math.round(V0)+' ליטר, יותר מהיעד ('+Math.round(m.V)+' ± '+Math.round(m.range)+'). אין מה להוסיף. אם צריך לתקן בומה או pH, אפשר להוציא קצת לפני.</div>';
     return;
   }
-  if(sol.none){
-    n++;html+='<li>הנפח והבומה בטווח (כ-'+Math.round(V0)+' ליטר, '+fb(b0)+'°). אין צורך להוסיף תמלחת או מים.</li>';
+  if(sol.skipped){
+    n++;html+='<li>לא הוזנה בומה, אז מניחים שהבומה והנפח תקינים ולא מוסיפים תמלחת או מים. כשצריך תיקון בומה, כתבו אותה למעלה.</li>';
+  }else if(sol.none){
+    n++;html+='<li>הבומה בטווח (כ-'+Math.round(V0)+' ליטר, '+fb(b0)+'°). אין צורך להוסיף תמלחת או מים'+(V0>m.V+m.range?'. הנפח מעל היעד, וזה בסדר':'')+'.</li>';
   }else if(sol.fail){
     var extra='';
     if(V0>0&&b0>m.T+m.tol){
@@ -1123,7 +1127,7 @@ function calc(){
   }else if(window.CBph){
     var p=window.CBph.plan({cubeL:finalV,start:phUse,target:m.ph,stock:5,dpm:dpm});
     if(p.need<=0){
-      html+='<li>ה-pH ('+phUse+') כבר ביעד ('+m.ph+') או מעליו. אין צורך בסודה.</li>';
+      html+='<li>ה-pH ('+phUse+') '+(phUse>m.ph+0.1?'גבוה מהיעד ('+m.ph+'). סודה רק מעלה pH, והאפליקציה לא מחשבת הורדה של pH.':'כבר ביעד ('+m.ph+'). אין צורך בסודה.')+'</li>';
     }else{
       var t=fmtL(p.litres),f1=fmtL(p.first);
       prep=window.CBph.prepHtml(p.litres,5);
